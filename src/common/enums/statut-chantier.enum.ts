@@ -1,6 +1,6 @@
-export enum StatutChnatier {
+export enum StatutChantier {
     PLANIFIE = "PLANIFIE",
-    EN_COURES = "EN_COURES",
+    EN_COURS = "EN_COURS",
     SUSPENDU = "SUSPENDU",
     TERMINE = "TERMINE"
 }

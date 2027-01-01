@@ -16,6 +16,7 @@ export class Chantier {
   address: string;
 
   @Prop({
+    type: String,
     required: true,
     enum: StatutChantier,
     default: StatutChantier.PLANIFIE,

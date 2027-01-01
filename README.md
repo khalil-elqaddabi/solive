@@ -1,132 +1,117 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Solive — Backend NestJS (Suivi de chantiers BTP)
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API backend de suivi de chantiers de construction : un **conducteur de travaux**
+crée des chantiers, les divise en **lots techniques**, affecte un **chef de
+chantier** qui dépose chaque jour un **rapport journalier** et déclare les
+**non-conformités** (incidents). Seul le conducteur (ou l'admin) peut clôturer
+une non-conformité. L'avancement global d'un chantier est calculé à partir de
+l'avancement de ses lots.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Projet fil rouge — Partie 1/3 (backend). Parties suivantes : frontend Next.js,
+puis Docker / CI-CD.
 
-## Description
+## Stack
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **NestJS 12** + **TypeScript strict** (ESM, `nodenext`)
+- **MongoDB** + **Mongoose**
+- **JWT** + guards `@Roles()` (ADMIN / CONDUCTEUR / CHEF_CHANTIER)
+- `class-validator` / `class-transformer` (DTO), pipe personnalisé
+  `ParseObjectIdPipe`, intercepteurs logging + transform
+  (`{ success: true, data, timestamp }`)
+- **Swagger/OpenAPI**, CORS
+- **Jest** (tests unitaires) + **Supertest** (tests e2e, MongoDB en mémoire)
 
-## Project setup
+## Installation
+
+Prérequis : Node.js 24, Docker (pour MongoDB).
 
 ```bash
-$ npm install
+# 1. MongoDB
+docker run -d --name solive-mongo -p 27017:27017 -v solive-data:/data/db mongo:7
+# (ensuite : docker start solive-mongo)
+
+# 2. Dépendances + environnement
+npm install
+cp .env.example .env   # ajuster JWT_SECRET
+
+# 3. Données de démonstration (idempotent)
+npm run seed
+
+# 4. Lancer l'API
+npm run start:dev      # http://localhost:3000/api
+# production : npm run build && npm run start:prod
 ```
 
-## Compile and run the project
+Documentation Swagger : **http://localhost:3000/api/docs**
+(bouton *Authorize* : coller le token JWT obtenu au login).
+
+## Comptes de démonstration
+
+Mot de passe commun : `Solive123!`
+
+| Email | Rôle |
+|---|---|
+| `admin@solive.ma` | ADMIN |
+| `conducteur@solive.ma` | CONDUCTEUR |
+| `chef@solive.ma` | CHEF_CHANTIER |
+
+Pas d'inscription publique : les comptes sont créés par l'admin (seed).
+JWT stateless : la déconnexion se fait côté client (suppression du token).
+
+Le seed crée aussi un chantier démo « Résidence Les Orangers » (EN_COURS),
+3 lots (Terrassement 100 %, Gros œuvre 80 %, Électricité 0 % → avancement
+global 60 %), un rapport journalier et une non-conformité ouverte.
+
+## Routes
+
+Préfixe global : `/api`. Toutes les routes sauf `/health` et `/auth/login`
+exigent `Authorization: Bearer <token>`.
+
+| Méthode | Route | Rôles | Description |
+|---|---|---|---|
+| GET | `/health` | public | État de l'API |
+| POST | `/auth/login` | public | Connexion, retourne le JWT |
+| GET | `/auth/me` | tous | Profil du token |
+| GET | `/chantiers?page&limit&status` | tous (chef : les siens) | Liste paginée + filtre statut |
+| POST | `/chantiers` | CONDUCTEUR, ADMIN | Créer un chantier (conducteur = token) |
+| GET | `/chantiers/:id` | tous (chef : affecté) | Détail d'un chantier |
+| PATCH | `/chantiers/:id` | CONDUCTEUR, ADMIN | Modifier un chantier |
+| POST | `/chantiers/:id/lots` | CONDUCTEUR, ADMIN | Ajouter un lot |
+| GET | `/chantiers/:id/lots` | tous (chef : affecté) | Lots + `globalProgress` |
+| PATCH | `/lots/:id` | CONDUCTEUR, ADMIN | Modifier un lot (avancement 0–100) |
+| POST | `/chantiers/:id/rapports` | tous (chef : affecté) | Rapport journalier |
+| GET | `/chantiers/:id/rapports` | tous (chef : affecté) | Rapports du chantier |
+| POST | `/chantiers/:id/incidents` | tous (chef : affecté) | Déclarer une non-conformité |
+| GET | `/chantiers/:id/incidents` | tous (chef : affecté) | Non-conformités du chantier |
+| PATCH | `/incidents/:id/cloturer` | CONDUCTEUR, ADMIN | Clôturer (commentaire obligatoire) |
+
+> Cadrage : le tableau de routes du brief ne contient ni routes lots ni DELETE.
+> Les routes lots ont été ajoutées car les lots sont exigés par les règles
+> métier ; elles sont documentées dans Swagger. Aucune route DELETE n'est
+> exposée (choix de conception).
+
+## Règles métier
+
+- Un chef ne voit que ses chantiers affectés (liste et détail) — sinon `403`.
+- Création/modification d'un chantier : conducteur/admin uniquement.
+- Avancement global = moyenne arrondie de l'avancement des lots, calculée à
+  la lecture, jamais stockée.
+- Pas de rapport sur un chantier `TERMINE` — `400`.
+- Non-conformité déclarée par le conducteur ou le chef affecté ; clôture
+  réservée au conducteur/admin, avec commentaire — chef : `403`.
+- L'auteur (rapport, incident) et le conducteur viennent du JWT, jamais du
+  body. Id mal formé : `400` (pipe) ; id valide mais absent : `404`.
+
+## Tests
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm test           # Jest — tests unitaires (auth, lots, rapports, incidents)
+npm run test:e2e   # Supertest — API complète, MongoDB en mémoire
+npm run lint       # oxlint
+npm run build      # compilation TypeScript
 ```
 
-## Run tests
+## Variables d'environnement
 
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Voir `.env.example` : `PORT`, `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`,
+`CORS_ORIGIN`.

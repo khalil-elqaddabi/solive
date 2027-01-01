@@ -12,10 +12,11 @@ export class Incident {
     @Prop({ required: true, trim: true })
     description: string;
 
-    @Prop({ required: true, enum: Object.values(Gravite) })
+    @Prop({ type: String, required: true, enum: Object.values(Gravite) })
     severity: Gravite;
 
     @Prop({
+        type: String,
         required: true,
         enum: Object.values(EtatNonConformite),
         default: EtatNonConformite.OUVERTE,

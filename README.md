@@ -106,10 +106,22 @@ exigent `Authorization: Bearer <token>`.
 
 ```bash
 npm test           # Jest — tests unitaires (auth, lots, rapports, incidents)
-npm run test:e2e   # Supertest — API complète, MongoDB en mémoire
 npm run lint       # oxlint
 npm run build      # compilation TypeScript
 ```
+
+Tests e2e (Supertest — API complète) : utiliser le MongoDB Docker, avec une
+base dédiée `solive-e2e` (la base réelle `solive` n'est jamais touchée) :
+
+```bash
+docker start solive-mongo
+MONGO_URI=mongodb://localhost:27017/solive-e2e npm run test:e2e
+```
+
+Sans `MONGO_URI`, les tests e2e retombent sur un MongoDB en mémoire
+(`mongodb-memory-server`), qui peut exiger des bibliothèques système
+(ex. `libcrypto.so.3`) absentes sur certaines machines — d'où la voie Docker
+ci-dessus, recommandée.
 
 ## Variables d'environnement
 
